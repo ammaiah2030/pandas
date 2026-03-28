@@ -425,6 +425,8 @@ numpydoc_validation_exclude = {
     r"pandas\.Series\.dt\.dayofweek$",
     r"pandas\.Series\.dt\.dayofyear$",
     r"pandas\.Series\.dt\.daysinmonth$",
+    # PeriodIndex.unit has a minimal docstring (EX01, SS06, SA01)
+    r"pandas\.PeriodIndex\.unit$",
 }
 
 # matplotlib plot directive
