@@ -53,6 +53,57 @@ _khash_primitive_helper_dep = declare_dependency(
 m_dep = cc.find_library('m', required: false)
 fast_float = subproject('fast_float')
 fast_float_dep = fast_float.get_variable('fast_float_dep')
+xsimd = subproject('xsimd')
+xsimd_dep = xsimd.get_variable('xsimd_dep')
+
+simd = import('unstable-simd')
+
+moments_simd = simd.check(
+    'moments_simd',
+    # avx512f: 'src/moments_default.cpp', # https://github.com/mesonbuild/meson/issues/2085
+    avx2: 'src/moments_avx2.cpp',
+    sse2: 'src/moments_sse2.cpp',
+    # neon: 'src/moments_neon.cpp', # https://github.com/mesonbuild/meson/issues/8156
+    include_directories: inc_pd,
+    dependencies: [xsimd_dep],
+    compiler: cxx,
+)
+simd_libs = moments_simd[0]
+simd_config = moments_simd[1]
+
+have_neon = cxx.compiles(
+    '''
+#include <xsimd/xsimd.hpp>
+// This will fail at compile-time if xsimd doesn't support NEON64 for this target
+static_assert(xsimd::neon64::supported(), "xsimd neon64 not supported");
+int main() { return 0; }
+''',
+    dependencies: xsimd_dep,
+    name: 'xsimd supports neon64',
+)
+
+if have_neon
+    libmoments_neon = static_library(
+        'moments_simd_neon',
+        'src/moments_neon.cpp',
+        include_directories: inc_pd,
+        dependencies: [xsimd_dep],
+    )
+    simd_libs += [libmoments_neon]
+    simd_config.set('HAVE_NEON', 1, description: 'Compiler supports neon.')
+endif
+
+# Generate file with simd capabilities for moments
+configure_file(
+    output: 'moments_simdconfig.h',
+    configuration: moments_simd[1],
+)
+moments_simd_dep = declare_dependency(
+    link_with: moments_simd[0],
+    include_directories: include_directories('.'),
+    sources: ['src/moments.cpp'],
+    dependencies: [xsimd_dep],
+)
 
 subdir('tslibs')
 
@@ -60,8 +111,12 @@ libs_sources = {
     # Dict of extension name -> dict of {sources, include_dirs, and deps}
     # numpy include dir is implicitly included
     'algos': {
-        'sources': ['algos.pyx', _algos_common_helper, _algos_take_helper],
-        'deps': [_khash_primitive_helper_dep, m_dep],
+        'sources': [
+            'algos.pyx',
+            _algos_common_helper,
+            _algos_take_helper,
+        ],
+        'deps': [_khash_primitive_helper_dep, m_dep, moments_simd_dep],
     },
     'arrays': {'sources': ['arrays.pyx']},
     'groupby': {'sources': ['groupby.pyx'], 'deps': [m_dep]},
