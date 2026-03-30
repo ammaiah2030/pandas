@@ -11,6 +11,7 @@ from pandas.compat import (
     is_platform_windows,
 )
 from pandas.compat.numpy import np_version_gt2
+from pandas.errors import Pandas4Warning
 import pandas.util._test_decorators as td
 
 import pandas as pd
@@ -1746,6 +1747,34 @@ class TestDataFrameReductions:
         msg = 'For argument "skipna" expected type bool, received type NoneType.'
         with pytest.raises(ValueError, match=msg):
             getattr(obj, all_reductions)(skipna=None)
+
+    def test_reductions_numeric_only_non_bool_deprecated(
+        self, request, frame_or_series, all_numeric_reductions
+    ):
+        # GH#53098 - non-bool numeric_only should emit FutureWarning
+        if all_numeric_reductions == "count":
+            request.applymarker(
+                pytest.mark.xfail(reason="Count does not go through _stat_function")
+            )
+        obj = frame_or_series([1, 2, 3])
+        msg = 'Passing a non-bool value for "numeric_only" is deprecated'
+        with tm.assert_produces_warning(Pandas4Warning, match=msg):
+            getattr(obj, all_numeric_reductions)(numeric_only=1)
+
+    def test_reductions_numeric_only_non_bool_str_deprecated(self, frame_or_series):
+        # GH#53098 - string value for numeric_only should emit FutureWarning
+        obj = frame_or_series([1, 2, 3])
+        msg = 'Passing a non-bool value for "numeric_only" is deprecated'
+        with tm.assert_produces_warning(Pandas4Warning, match=msg):
+            obj.sum(numeric_only="yes")
+
+    def test_reductions_numeric_only_bool_values_no_warning(self, frame_or_series):
+        # GH#53098 - True and False should not emit any warning
+        obj = frame_or_series([1, 2, 3])
+        with tm.assert_produces_warning(None):
+            obj.sum(numeric_only=True)
+        with tm.assert_produces_warning(None):
+            obj.sum(numeric_only=False)
 
     def test_reduction_timestamp_smallest_unit(self):
         # GH#52524
